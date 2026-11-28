@@ -18,7 +18,6 @@ class CLIPVisionTower(nn.Module):
         elif getattr(args, 'unfreeze_mm_vision_tower', False):
             self.load_model()
         else:
-            self.vision_tower_name = "/root/autodl-tmp/mllm_ke/AKE-main/huggingface_cache/clip-vit-large-patch14-336"
             self.cfg_only = CLIPVisionConfig.from_pretrained(self.vision_tower_name)
 
     def load_model(self, device_map=None):

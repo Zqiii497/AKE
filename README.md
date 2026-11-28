@@ -38,6 +38,44 @@ python main.py --config config/qwenvl.yaml
 
 Check each YAML file for the selected model checkpoint, dataset, image/mask directories, and output directory. The configuration files contain experiment settings; do not change their values merely to make a local environment work. Prefer a separate local configuration when adapting paths or machine-specific settings.
 
+## Ablation experiments
+
+`run_ablations.py` composes the existing command-line flags into reproducible
+component and vision-layer sweeps. Every experiment uses a separate output
+directory and records its exact command in `command.json`; the method defaults
+in the YAML files are not modified.
+
+Preview the commands before launching expensive jobs:
+
+```bash
+python run_ablations.py --config config/llava.yaml --dry_run
+```
+
+Run the five component settings (full, answer-only, without feature alignment,
+without locality, and without context-subspace restriction):
+
+```bash
+python run_ablations.py --config config/llava.yaml --suite components
+```
+
+Run a zero-based vision-layer sweep. Layer-specific ZM-K cache paths are chosen
+automatically so that a cache from one layer is never reused for another:
+
+```bash
+python run_ablations.py --config config/llava.yaml \
+  --suite layers --layers 3 8 13 18 23
+```
+
+For a fixed smoke-test subset, add `--sample_limit N`. Additional `main.py`
+arguments can be passed after `--`. After the jobs finish, collect the nested
+average-result files into a single CSV:
+
+```bash
+python summarize_ablations.py \
+  --input_root results/ablations \
+  --output results/ablations/summary.csv
+```
+
 ## Data and external assets
 
 The branch may rely on image corpora, pretrained model weights, generated ZM-K/context caches, and experiment outputs that are not all distributed with the source code. Keep the original dataset files, images, masks, archives, checkpoints, and results. They are research assets, not disposable cache.

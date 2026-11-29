@@ -124,10 +124,12 @@ dataset/images_modified/all/     # counterfactual RGB images
 dataset/images_rerendered/all/   # matched reconstructed sources
 ```
 
-Use the matched roots in an AK-EDIT configuration:
+Use the official image root for evaluation probes and the matched reconstructed
+root only for the source side of each edit pair:
 
 ```yaml
-img_root: dataset/images_rerendered/all
+img_root: data/clevr_dataset/CLEVR_CoGenT_v1.0/images
+edit_img_root: dataset/images_rerendered/all
 img_root_modified: dataset/images_modified/all
 ```
 

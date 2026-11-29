@@ -125,6 +125,7 @@ class AKEVLLMEditData:
 
         self.model_name = config.model_name
         self.img_root = config.img_root
+        self.edit_img_root = getattr(config, 'edit_img_root', config.img_root)
         self.img_root_modified = config.img_root_modified
         self.img_masks = config.img_masks
         self.image_processor = image_processor
@@ -196,11 +197,14 @@ class AKEVLLMEditData:
 
             folder = d.get('image').split('/')[0]
             raw_name = d.get('image')
-            original_direct = self._join_img(self.img_root, raw_name)
+            # The edit pair uses a reconstructed source and its counterfactual
+            # render. Evaluation probes continue to use the official image
+            # root so Gen/Loc/Rephrase images need not be reconstructed.
+            original_direct = self._join_img(self.edit_img_root, raw_name)
             edited_pair = f"_{d.get('pred')}_{d.get('alt')}_"
             original_name = raw_name.replace(edited_pair, "_", 1)
             image_modified = (original_direct if os.path.exists(original_direct)
-                              else self._join_img(self.img_root, original_name))
+                              else self._join_img(self.edit_img_root, original_name))
             direct_image = self._join_img(self.img_root_modified, raw_name)
             direct_mask = self._join_img(self.img_masks, d.get('image'))
             legacy_name = d.get('image').replace(

@@ -16,15 +16,13 @@ from pathlib import Path
 
 
 COMPONENT_PRESETS: dict[str, list[str]] = {
-    "full": [],
     "answer_only": [
         "--feature_loss_weight", "0",
         "--token_locality_loss_weight", "0",
-        "--no-restrict_rank",
     ],
     "without_feature": ["--feature_loss_weight", "0"],
     "without_locality": ["--token_locality_loss_weight", "0"],
-    "without_subspace": ["--no-restrict_rank"],
+    "full": [],
 }
 
 

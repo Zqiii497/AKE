@@ -1,0 +1,40 @@
+# LLaVA Val-A loss ablation. Only loss weights are changed by
+# run_ablations.py; all other settings remain fixed across the four runs.
+model_name: "llava"
+model_path: "huggingface_cache/llava-v1.5-7b"
+vision_model_path: "huggingface_cache/clip-vit-large-patch14-336"
+device: "cuda"
+
+# Official CLEVR images are used for evaluation probes. The edit itself uses
+# the matched reconstructed source/counterfactual pair produced by
+# generate_image/run_linux.sh.
+img_root: "data/clevr_dataset/CLEVR_CoGenT_v1.0/images"
+edit_img_root: "dataset/images_rerendered/llava"
+img_root_modified: "dataset/images_modified/llava"
+img_masks: "dataset/images_masks/llava_alt"
+patch_num: 577
+image_size: 336
+
+dataset_path: "dataset/dataset/llava/val1_dataset.json"
+image_direction_dataset_dir: "dataset/CLEVR_CoGenT_v1.0/images/"
+
+lr: 0.0001
+epochs: 10
+nsteps: 50
+weight_decay: 0.01
+max_length: 512
+feature_loss_weight: 1.0
+token_loss_weight: 0.1
+token_locality_loss_weight: 0.1
+restrict_rank: true
+rank: 8
+
+edit_layers: 13
+
+output_dir: "results/llava_vala_ablation"
+cache_dir: "./cache"
+log_dir: "./logs"
+
+seed: 42
+debug: false
+resume: null

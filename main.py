@@ -26,6 +26,7 @@ def parse_args():
 
     # Data related parameters
     parser.add_argument('--img_root', type=str, default=config.get('img_root', './datasets/images'), help='Root directory path for original images')
+    parser.add_argument('--edit_img_root', type=str, default=config.get('edit_img_root', config.get('img_root', './datasets/images')), help='Root directory for matched reconstructed source images used by the edit pair')
     parser.add_argument('--img_root_modified', type=str, default=config.get('img_root_modified', './datasets/modified_images'), help='Root directory path for modified images')
     parser.add_argument('--img_masks', type=str, default=config.get('img_masks', './datasets/images'), help='Root directory path for original images')
     parser.add_argument('--dataset_path', type=str, default=config.get('dataset_path'), help='Dataset name')

@@ -97,11 +97,16 @@ Preview the commands before launching expensive jobs:
 python run_ablations.py --config config/llava.yaml --dry_run
 ```
 
-Run the five component settings (full, answer-only, without feature alignment,
-without locality, and without context-subspace restriction):
+Run the four loss settings (answer-only, without feature alignment, without
+locality preservation, and the full objective). Only the loss weights change;
+the editing layer, context-subspace restriction, optimization budget, and
+evaluation instances remain fixed:
 
 ```bash
-python run_ablations.py --config config/llava.yaml --suite components
+python run_ablations.py \
+  --config config/llava_vala_ablation.yaml \
+  --suite components \
+  --output_root results/ablations_vala
 ```
 
 Run a zero-based vision-layer sweep. Layer-specific ZM-K cache paths are chosen

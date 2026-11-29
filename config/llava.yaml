@@ -8,6 +8,7 @@ device: "cuda"
 
 # Data related parameters
 img_root: "data/clevr_dataset/CLEVR_CoGenT_v1.0/images"
+edit_img_root: "dataset/images_rerendered/llava"
 img_root_modified: "dataset/images_modified/llava"
 img_masks: "dataset/images_masks/llava_alt"
 patch_num: 577

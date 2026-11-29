@@ -109,6 +109,13 @@ python run_ablations.py \
   --output_root results/ablations_vala
 ```
 
+Before launching the runs, validate every matched pair, mask, and evaluation
+image required by the configured split:
+
+```bash
+python validate_ablation_data.py --config config/llava_vala_ablation.yaml
+```
+
 Run a zero-based vision-layer sweep. Layer-specific ZM-K cache paths are chosen
 automatically so that a cache from one layer is never reused for another:
 

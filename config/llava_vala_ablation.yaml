@@ -1,7 +1,7 @@
 # LLaVA Val-A loss ablation. Only loss weights are changed by
 # run_ablations.py; all other settings remain fixed across the four runs.
 model_name: "llava"
-model_path: "huggingface_cache/llava-v1.5-7b"
+model_path: "huggingface_cache/llava-7b"
 vision_model_path: "huggingface_cache/clip-vit-large-patch14-336"
 device: "cuda"
 
@@ -16,7 +16,7 @@ patch_num: 577
 image_size: 336
 
 dataset_path: "dataset/dataset/llava/val1_dataset.json"
-image_direction_dataset_dir: "dataset/CLEVR_CoGenT_v1.0/images/"
+image_direction_dataset_dir: "data/clevr_dataset/CLEVR_CoGenT_v1.0/images/"
 
 lr: 0.0001
 epochs: 10

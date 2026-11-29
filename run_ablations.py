@@ -35,6 +35,12 @@ def parse_args() -> argparse.Namespace:
         "--suite", choices=("components", "layers", "all"), default="all"
     )
     parser.add_argument(
+        "--components",
+        nargs="+",
+        choices=tuple(COMPONENT_PRESETS),
+        help="Run only the selected component presets (default: all presets).",
+    )
+    parser.add_argument(
         "--layers", type=int, nargs="+", default=(3, 8, 13, 18, 23),
         help="Zero-based vision-encoder layers for the layer sweep.",
     )
@@ -55,9 +61,11 @@ def parse_args() -> argparse.Namespace:
 def build_experiments(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
     experiments: list[tuple[str, list[str]]] = []
     if args.suite in ("components", "all"):
+        selected = set(args.components or COMPONENT_PRESETS)
         experiments.extend(
             (f"components/{name}", flags)
             for name, flags in COMPONENT_PRESETS.items()
+            if name in selected
         )
     if args.suite in ("layers", "all"):
         for layer in args.layers:

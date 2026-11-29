@@ -43,24 +43,27 @@ def main() -> int:
 
     for record in records:
         edit_name = record["image"]
+        edited_pair = f"_{record.get('pred')}_{record.get('alt')}_"
+        original_name = edit_name.replace(edited_pair, "_", 1)
         checks = {
-            "source": [edit_name],
-            "counterfactual": [edit_name],
-            "mask": [edit_name],
+            "source": [(edit_name, original_name)],
+            "counterfactual": [(edit_name,)],
+            "mask": [(edit_name,)],
             "official": [
-                record.get("rephrase_image"),
-                record.get("gen_img"),
-                record.get("m_loc_image") or record.get("loc_img"),
+                (record.get("rephrase_image"),),
+                (record.get("gen_img"),),
+                (record.get("m_loc_image") or record.get("loc_img"),),
             ],
         }
-        for category, names in checks.items():
-            for name in names:
-                if not name:
+        for category, alternatives_list in checks.items():
+            for alternatives in alternatives_list:
+                alternatives = tuple(name for name in alternatives if name)
+                if not alternatives:
                     continue
                 required[category] += 1
-                path = roots[category] / name
-                if not path.is_file() or path.stat().st_size == 0:
-                    missing[category].append(path)
+                paths = [roots[category] / name for name in alternatives]
+                if not any(path.is_file() and path.stat().st_size > 0 for path in paths):
+                    missing[category].append(paths[0])
 
     print(f"records: {len(records)}")
     for category in roots:

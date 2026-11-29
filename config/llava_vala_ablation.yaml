@@ -8,7 +8,7 @@ device: "cuda"
 # Official CLEVR images are used for evaluation probes. The edit itself uses
 # the matched reconstructed source/counterfactual pair produced by
 # generate_image/run_linux.sh.
-img_root: "data/clevr_dataset/CLEVR_CoGenT_v1.0/images"
+img_root: "dataset/images_official/llava"
 edit_img_root: "dataset/images_rerendered/llava"
 img_root_modified: "dataset/images_modified/llava"
 img_masks: "dataset/images_masks/llava_alt"

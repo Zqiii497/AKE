@@ -38,6 +38,52 @@ python main.py --config config/qwenvl.yaml
 
 Check each YAML file for the selected model checkpoint, dataset, image/mask directories, and output directory. The configuration files contain experiment settings; do not change their values merely to make a local environment work. Prefer a separate local configuration when adapting paths or machine-specific settings.
 
+## Generate counterfactual images on Linux
+
+AK-EDIT requires a counterfactual image in which one target object is changed
+while the camera, lights, background, and other objects remain fixed. The
+Linux generation pipeline is provided in [`generate_image/`](generate_image/)
+and supports LLaVA, BLIP-2, and Qwen-VL metadata.
+
+The pipeline performs three steps:
+
+1. install Blender 2.79b and the official CLEVR generator/scene metadata;
+2. resolve the target object for each edit and store its
+   `target_object_index`, source attribute, and target attribute in a manifest;
+3. reconstruct the scene and generate the matched source and counterfactual
+   images by replacing only the target object.
+
+Install the complete Linux environment:
+
+```bash
+chmod +x generate_image/setup_linux.sh generate_image/run_linux.sh
+generate_image/setup_linux.sh
+```
+
+Smoke-test the union required by all three models:
+
+```bash
+MODELS="llava blip2 qwen" SPLITS="valA valB" LIMIT=1 \
+  generate_image/run_linux.sh
+```
+
+Generate the full deduplicated set with automatic resume:
+
+```bash
+MODELS="llava blip2 qwen" \
+SPLITS="valA valB" \
+LIMIT=1000000 \
+SKIP_EXISTING=1 \
+MANIFEST_PATH="$PWD/generate_image/manifest_all.json" \
+generate_image/run_linux.sh
+```
+
+For the current LLaVA-only comparison, replace `MODELS` with `"llava"`. Use
+`SPLITS="valA"` and `SPLITS="valB"` to run the two splits separately. See
+[`generate_image/README.md`](generate_image/README.md) for installation paths,
+manifest fields, progress checks, output paths, Docker usage, and the strict
+source-counterfactual pairing requirement.
+
 ## Ablation experiments
 
 `run_ablations.py` composes the existing command-line flags into reproducible

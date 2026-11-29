@@ -1,170 +1,177 @@
-# Generate AK-EDIT counterfactual images
+# Counterfactual image generation on Linux
 
-This folder reconstructs the RGB counterfactual images referenced by the
-AK-EDIT metadata. It uses the official CLEVR Blender 2.79 assets and official
-CLEVR-CoGenT scene graphs.
+This directory provides a complete Linux pipeline for generating the
+counterfactual RGB images required by AK-EDIT. It supports the metadata for all
+three evaluated model families:
 
-For every pair, the renderer initializes the scene once, renders the source,
-replaces exactly one target object attribute, and renders the counterfactual
-frame. Camera, lights, background, and all non-target objects remain fixed.
+- LLaVA: `dataset/dataset/llava/`
+- BLIP-2: `dataset/dataset/blip2/`
+- Qwen-VL: `dataset/dataset/qwen/`
 
-Example:
+The pipeline has three stages:
 
-```text
-source:         valA/CLEVR_valA_000058.png
-counterfactual: valA/CLEVR_valA_cube_sphere_000058.png
-edit:           shape cube -> sphere
+1. install Blender 2.79b and the official CLEVR assets;
+2. resolve and record the object that must be edited for every request;
+3. render a source-counterfactual pair by replacing only that object.
+
+## 1. Install the Linux environment
+
+Run from the repository root on Ubuntu/Debian x86_64:
+
+```bash
+chmod +x generate_image/setup_linux.sh
+generate_image/setup_linux.sh
 ```
 
-## Files
+The setup script installs the required Linux libraries and downloads:
 
-- `build_manifest.py`: resolves the edited object and creates a deduplicated
-  rendering manifest from the AK-EDIT JSON files.
-- `render_counterfactuals.py`: Blender 2.79 rendering program.
-- `setup_macos.sh`: installs the CLEVR repository, Blender 2.79b, and CoGenT
-  scene metadata beside this repository.
-- `run_native.sh`: generic native Blender runner.
-- `run_llava_vala_macos.command`: resumable LLaVA Val-A job.
-- `run_llava_valb_macos.command`: resumable LLaVA Val-B job.
-- `run_docker.sh` and `Dockerfile`: reproducible Linux/Docker runner.
-- `check_progress.py`: verifies completed images against a manifest.
+- `facebookresearch/clevr-dataset-gen`;
+- Blender 2.79b for Linux x86_64;
+- the official CLEVR-CoGenT scene metadata.
 
-Generated manifests, logs, and images are intentionally excluded from Git.
-
-## Directory layout
-
-The default scripts expect these sibling directories:
+By default, dependencies are installed beside this repository:
 
 ```text
 parent/
-├── AKE/                         # this repository, branch akedit
-├── clevr-dataset-gen/           # official CLEVR generator
-├── clevr-assets/
-│   └── CLEVR_CoGenT_v1.0/scenes/
-└── blender-2.79b-native/
+├── AKE/
+├── blender-2.79b-linux/
+├── clevr-dataset-gen/
+└── clevr-assets/CLEVR_CoGenT_v1.0/scenes/
 ```
 
-Outputs are written inside AKE:
+If system libraries are already installed, use `SKIP_APT=1`. Paths can be
+overridden with `DEPS_ROOT`, `CLEVR_ROOT`, `ASSETS_ROOT`, and `BLENDER_ROOT`.
 
-```text
-dataset/images_modified/all/     # counterfactual RGB images
-dataset/images_rerendered/all/   # strictly matched reconstructed sources
-```
+## 2. Build the target-object records
 
-## macOS installation
-
-From the repository root:
+For all models and both splits:
 
 ```bash
-chmod +x generate_image/setup_macos.sh
-generate_image/setup_macos.sh
+python3 generate_image/build_manifest.py \
+  --dataset-root dataset/dataset \
+  --scenes-root ../clevr-assets/CLEVR_CoGenT_v1.0/scenes \
+  --output generate_image/manifest_all.json \
+  --models llava blip2 qwen \
+  --splits valA valB
 ```
 
-The setup script downloads:
+Each manifest record contains:
 
-1. `facebookresearch/clevr-dataset-gen`;
-2. the official Blender 2.79b macOS build;
-3. `CLEVR_CoGenT_v1.0_no_images.zip` scene metadata.
+- `source_image` and `counterfactual_image`;
+- `attribute_type`, `pred`, and `alt`;
+- `target_object_index`, resolved against the official scene graph;
+- the model datasets that require the image.
 
-Blender 2.79b is an Intel binary. On Apple Silicon, install Rosetta once if it
-is not already available:
+The resolver fails instead of guessing when the target object is not unique.
+Duplicate requests shared by different models are rendered only once.
+
+## 3. Generate the images
+
+The generic Linux runner builds the manifest and invokes Blender. A one-image
+smoke test for all three models is:
 
 ```bash
-softwareupdate --install-rosetta --agree-to-license
+MODELS="llava blip2 qwen" \
+SPLITS="valA valB" \
+LIMIT=1 \
+generate_image/run_linux.sh
 ```
 
-## Generate LLaVA Val-A
-
-Double-click `run_llava_vala_macos.command`, or run:
+After checking the output, generate the complete deduplicated set:
 
 ```bash
-generate_image/run_llava_vala_macos.command
+MODELS="llava blip2 qwen" \
+SPLITS="valA valB" \
+LIMIT=1000000 \
+SKIP_EXISTING=1 \
+MANIFEST_PATH="$PWD/generate_image/manifest_all.json" \
+generate_image/run_linux.sh
 ```
 
-This creates exactly 627 requested Val-A counterfactual images. Existing source
-and counterfactual files are skipped, so rerunning the command resumes safely.
+This is the default GitHub/reproduction setting: it covers all three models.
 
-Check progress:
+### Current LLaVA-only experiment
 
-```bash
-python3 generate_image/check_progress.py \
-  --manifest generate_image/manifest_llava_valA.json
-```
-
-## Generate LLaVA Val-B later
-
-```bash
-generate_image/run_llava_valb_macos.command
-```
-
-This creates exactly 534 requested Val-B counterfactual images and uses a
-separate manifest and log.
-
-## Generic native usage
-
-The runner is configured through environment variables:
+To generate only the LLaVA images currently needed for the comparison:
 
 ```bash
 MODELS="llava" \
-SPLITS="valA" \
-SAMPLES=64 \
-SKIP_EXISTING=1 \
+SPLITS="valA valB" \
 LIMIT=1000000 \
-MANIFEST_PATH="$PWD/generate_image/manifest_llava_valA.json" \
-generate_image/run_native.sh
+SKIP_EXISTING=1 \
+MANIFEST_PATH="$PWD/generate_image/manifest_llava.json" \
+generate_image/run_linux.sh
 ```
 
-Useful variables:
+To run the splits separately, use `SPLITS="valA"` or `SPLITS="valB"` and
+different manifest paths.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `MODELS` | `llava blip2 qwen` | Metadata families to include |
-| `SPLITS` | `valA valB` | CoGenT splits to include |
-| `SAMPLES` | `64` | Cycles samples per image |
-| `DENOISE` | `0` | Enable Blender denoising when set to `1` |
-| `SKIP_EXISTING` | `1` | Resume by skipping completed pairs |
-| `START` | `0` | Manifest offset |
-| `LIMIT` | `1` | Maximum records for this invocation |
-| `OUTPUT_ROOT` | `dataset/images_modified/all` | Counterfactual output root |
-| `SOURCE_OUTPUT_ROOT` | `dataset/images_rerendered/all` | Matched-source output root |
+## Rendering behavior
 
-Use `LIMIT=1` for a smoke test before a long job.
+For every record, Blender initializes the scene once and renders the source.
+It then adds the modified target object, removes the original target object,
+and renders the counterfactual frame. Between the two frames:
 
-## Docker/Linux usage
+- camera and lights remain fixed;
+- background remains fixed;
+- all non-target objects remain fixed;
+- only the requested target attribute changes.
 
-Docker builds an amd64 Blender 2.79b image and uses the same metadata and
-output directories:
+Outputs are written to:
 
-```bash
-MODELS="llava" SPLITS="valA" LIMIT=1 generate_image/run_docker.sh
+```text
+dataset/images_modified/all/     # counterfactual RGB images
+dataset/images_rerendered/all/   # matched reconstructed sources
 ```
 
-For the full split:
-
-```bash
-MODELS="llava" SPLITS="valA" LIMIT=1000000 \
-  generate_image/run_docker.sh
-```
-
-## Using the generated pair in AK-EDIT
-
-For strict source-counterfactual pairing, point the edit evaluation to:
+Use the matched roots in an AK-EDIT configuration:
 
 ```yaml
 img_root: dataset/images_rerendered/all
 img_root_modified: dataset/images_modified/all
 ```
 
-The public CoGenT scene graphs store object attributes, positions, rotations,
-and projected centers, but not all random parameters used for the originally
-released RGB image (for example per-image light jitter). Therefore a newly
-rendered counterfactual cannot be guaranteed pixel-identical to the public
-source image outside the target region. This implementation avoids that issue
-by rendering the source and counterfactual from the same reconstructed Blender
-scene. Use the reconstructed source with its generated counterfactual.
+The public scene graphs do not contain every random parameter used to render
+the originally released RGB images, such as the exact per-image light jitter.
+Therefore the generated counterfactual should be paired with the reconstructed
+source produced by this pipeline, not assumed to be pixel-aligned with the
+public source image.
 
-## Image quality
+## Resume and progress
 
-The supplied LLaVA commands use 64 Cycles samples without denoising. Increasing
-`SAMPLES` improves quality but increases runtime. All images are rendered at the
-original CLEVR resolution of 480×320.
+`SKIP_EXISTING=1` makes every invocation resumable. Check progress with:
+
+```bash
+python3 generate_image/check_progress.py \
+  --manifest generate_image/manifest_all.json
+```
+
+Important runner variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MODELS` | `llava blip2 qwen` | Model metadata to include |
+| `SPLITS` | `valA valB` | CoGenT splits to include |
+| `SAMPLES` | `64` | Cycles samples per image |
+| `DENOISE` | `0` | Blender denoising (`0` or `1`) |
+| `SKIP_EXISTING` | `1` | Skip completed pairs |
+| `START` | `0` | Manifest offset |
+| `LIMIT` | `1` | Maximum records in the invocation |
+| `BLENDER_BIN` | `../blender-2.79b-linux/blender` | Blender executable |
+| `OUTPUT_ROOT` | `dataset/images_modified/all` | Counterfactual output root |
+| `SOURCE_OUTPUT_ROOT` | `dataset/images_rerendered/all` | Matched-source root |
+
+All images use the original CLEVR resolution of 480×320. Increasing `SAMPLES`
+improves image quality and increases runtime.
+
+## Docker alternative
+
+On an amd64 Docker host, the same pipeline can be run without installing
+Blender directly:
+
+```bash
+MODELS="llava blip2 qwen" SPLITS="valA valB" LIMIT=1 \
+  generate_image/run_docker.sh
+```
+
+Use `LIMIT=1000000` after the smoke test.

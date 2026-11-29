@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLEVR_ROOT="${CLEVR_ROOT:-$ROOT/../clevr-dataset-gen}"
 SCENES_ROOT="${SCENES_ROOT:-$ROOT/../clevr-assets/CLEVR_CoGenT_v1.0/scenes}"
-BLENDER_BIN="${BLENDER_BIN:-$ROOT/../blender-2.79b-native/blender-2.79b-macOS-10.6/blender.app/Contents/MacOS/blender}"
+BLENDER_BIN="${BLENDER_BIN:-$ROOT/../blender-2.79b-linux/blender}"
 LIMIT="${LIMIT:-1}"
 START="${START:-0}"
 SAMPLES="${SAMPLES:-64}"

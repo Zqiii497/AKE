@@ -109,6 +109,27 @@ python run_ablations.py \
   --output_root results/ablations_vala
 ```
 
+To ablate the rank-restricted subspace projection, keep the full objective
+and select the opt-in `without_projection` preset. This disables projection
+of the edited weights, not counterfactual feature supervision:
+
+```bash
+python run_ablations.py --config config/llava_vala_ablation.yaml \
+  --suite components --components without_projection \
+  --output_root results/ablations_vala --dry_run
+```
+
+Remove `--dry_run` to launch the run. Compare against a Full Objective run
+using the same inputs and evaluation code.
+
+The LLaVA entry point applies the same image processor to edit, context, and
+evaluation images wherever a new context matrix is built. Automatic ZM caches
+are keyed by checkpoint, layer, context-image inventory, and preprocessing.
+To deliberately reuse an old cache, pass `--zm_k_path PATH`; a legacy cache
+without provenance metadata emits a warning. Runs save effective options and
+the chosen cache path in `resolved_args.json`. For comparisons with older runs
+that ignored the YAML `weight_decay` field, pass `--weight_decay 0` to every arm.
+
 Before launching the runs, validate every matched pair, mask, and evaluation
 image required by the configured split:
 

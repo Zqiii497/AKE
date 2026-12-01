@@ -69,17 +69,17 @@ def get_val_loader(args, dataset_dir, image_processor=None, batch_size=32, worke
                           num_workers=workers, pin_memory=True,
                           collate_fn=blip_collate)
 
-    val_transform = transforms.Compose([
-        transforms.Resize(args.image_size), transforms.CenterCrop(args.image_size),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406],
-                             std=[0.229, 0.224, 0.225])])
-    has_class_dir = any(entry.is_dir() for entry in os.scandir(dataset_dir))
-    dataset = (datasets.ImageFolder(root=dataset_dir, transform=val_transform)
-               if has_class_dir else FlatImageDataset(dataset_dir, val_transform))
-    dataset = _limit_direction_dataset(dataset, args)
-    return DataLoader(dataset, batch_size=1, shuffle=False,
-                      num_workers=16, pin_memory=True)
+    if args.model_name != "llava":
+        raise ValueError(f"Unsupported context model: {args.model_name}")
+    from llava.mm_utils import process_images
+    dataset = _limit_direction_dataset(_raw_image_dataset(dataset_dir), args)
+
+    def llava_collate(batch):
+        return process_images([image for image, _ in batch], image_processor,
+                              args.llava_model_config)
+
+    return DataLoader(dataset, batch_size=1, shuffle=False, num_workers=workers,
+                      pin_memory=True, collate_fn=llava_collate)
 
 
 # def collate_fn(config, batch, image_processor):
@@ -142,13 +142,34 @@ class AKEVLLMEditData:
 
         image = Image.open(image).convert("RGB")
         image_modified = Image.open(image_modified).convert("RGB")
-        masks_img = Image.open(masks)
+        with Image.open(masks) as mask_image:
+            masks_img = mask_image.convert("L")
+
+        if config.model_name == "llava":
+            from llava.mm_utils import expand2square, process_images
+            if not (image.size == image_modified.size == masks_img.size):
+                raise ValueError(f"LLaVA image pair and mask dimensions differ: {masks}")
+            aspect_ratio = getattr(config.llava_model_config, "image_aspect_ratio", None)
+            if aspect_ratio == "pad":
+                masks_img = expand2square(masks_img, 0)
+            elif image.width != image.height:
+                raise ValueError(f"Mask alignment requires pad or a square image, got {aspect_ratio!r}: {masks}")
+            img_tensor = process_images([image], processor, config.llava_model_config)[0]
+            modified_tensor = process_images([image_modified], processor, config.llava_model_config)[0]
+            if img_tensor.shape != modified_tensor.shape or img_tensor.ndim != 3:
+                raise ValueError(f"Incompatible LLaVA preprocessed image shapes: {masks}")
+            height, width = img_tensor.shape[-2:]
+            masks_img = masks_img.resize((width, height), Image.Resampling.NEAREST)
+            masks_array = np.asarray(masks_img) > threshold
+            if not masks_array.any():
+                raise ValueError(f"Empty LLaVA mask after preprocessing: {masks}")
+            return img_tensor, modified_tensor, torch.from_numpy(masks_array.astype(np.float32)).unsqueeze(0)
         
         masks_array = np.array(masks_img.convert("L"))
         masks_binary = (masks_array > threshold).astype(np.float32)
         masks_tensor = torch.from_numpy(masks_binary).unsqueeze(0)  # [1, H, W]
 
-        if config.model_name in ["llava", "blip2"]:
+        if config.model_name == "blip2":
             img_tensor = processor(images=image, return_tensors="pt").pixel_values[0]
             modified_tensor = processor(images=image_modified, return_tensors="pt").pixel_values[0]
         elif is_qwen_vl(config.model_name):
@@ -241,7 +262,7 @@ class AKEVLLMEditData:
             gen = {k: [] for k in ['rephrase_image', 'gen1', 'gen2']}
             rimg = self._join_img(self.img_root, d.get('rephrase_image'))
             self._add_data_with_img(gen['rephrase_image'], rimg, d.get('src'), self.answer_mapping(d.get('alt')))
-            self._add_data_with_img(gen['gen1'], image_modified, d.get('gen1_q'), self.answer_mapping(d.get('gen1_a')))
+            self._add_data_with_img(gen['gen1'], gen_img, d.get('gen1_q'), self.answer_mapping(d.get('gen1_a')))
             self._add_data_with_img(gen['gen2'], gen_img, d.get('gen2_q_1'), self.answer_mapping(d.get('gen2_a')))
             self._add_data_with_img(gen['gen2'], gen_img, d.get('gen2_q_2'), self.answer_mapping(d.get('gen2_a')))
                 

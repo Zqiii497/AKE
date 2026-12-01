@@ -1,11 +1,13 @@
 from argparse import Namespace
 import gc
+import json
 import os
 import numpy as np
 import torch
 from PIL import Image
 from tqdm import tqdm
 from helpers import rewrite_helpers, context_helpers
+from helpers.cache_helpers import zm_cache_spec
 from helpers.qwen_helpers import get_qwen_visual, is_qwen_vl
 import torch.nn.functional as F
 from qwen_vl_utils import process_vision_info
@@ -120,9 +122,12 @@ def build_token_locality_loss_fn(config, model, tokenizer, processor, locality_d
             dtype = next(model.model.mm_projector.parameters()).dtype
             images = process_images([image], processor, model.config).to(
                 model.device, dtype=dtype)
+            prompt = f"USER: {DEFAULT_IMAGE_TOKEN}\n {_one_word_prompt(item['prompt'])} ASSISTANT:"
             input_ids = tokenizer_image_token(
-                item["prompt"], tokenizer, IMAGE_TOKEN_INDEX,
+                prompt, tokenizer, IMAGE_TOKEN_INDEX,
                 return_tensors="pt").unsqueeze(0).to(model.device)
+            if (input_ids == IMAGE_TOKEN_INDEX).sum().item() != 1:
+                raise ValueError("Expected exactly one LLaVA locality image token")
             kwargs = {"input_ids": input_ids, "images": images}
         elif config.model_name == "blip2":
             image = Image.open(item["image"]).convert("RGB")
@@ -269,8 +274,17 @@ def mean_result(results, samples_num):
     # with open("records_all_layers.json", "w", encoding="utf-8") as f:
     #     json.dump(results, f, indent=2, ensure_ascii=False)
 
-    for result in results:
-        for _key in result:
+    expected_counts = {"rel": 1, "loc_in": 1, "loc_out": 1,
+                       "rephrase_image": 1, "gen1": 1, "gen2": 2}
+    if not results:
+        raise ValueError("No edit results to score")
+    for index, result in enumerate(results):
+        for _key, count in expected_counts.items():
+            probe = result.get(_key, {})
+            for field in ("target", "pre_edit", "post_edit"):
+                values = probe.get(field)
+                if not isinstance(values, list) or len(values) != count:
+                    raise ValueError(f"Result {index} {_key}.{field}: expected {count} values")
             if _key.startswith("loc_") or "Loc" in _key:
                 result[_key]['acc'] = 1.0 if result[_key]['pre_edit']==result[_key]['post_edit'] else 0.0
             else:
@@ -292,6 +306,7 @@ def edit_model(config, processor, model, tokenizer, dataset,
         ntrain=1,
         nsteps=config.nsteps,
         lr=config.lr,
+        weight_decay=config.weight_decay,
         restrict_rank=config.restrict_rank,
         nsteps_proj=10,
         rank=config.rank,
@@ -305,9 +320,19 @@ def edit_model(config, processor, model, tokenizer, dataset,
     features = {}
     hooks = context_helpers._add_necessary_hooks(config, model, layernum=layernum, features=features)
 
-    zm_k_path = (config.zm_k_path or os.path.join('zm_k', config.model_name, f'Vzm_k_{layernum}.pt'))
-    os.makedirs(os.path.dirname(zm_k_path), exist_ok=True)
-    if os.path.exists(zm_k_path):
+    image_processor = getattr(processor, "image_processor", processor)
+    zm_k_path, zm_spec = zm_cache_spec(config, val_loader, layernum, image_processor)
+    config.resolved_zm_k_path = str(zm_k_path.resolve())
+    zm_k_path.parent.mkdir(parents=True, exist_ok=True)
+    metadata_path = zm_k_path.with_suffix(".json")
+    if zm_k_path.is_file():
+        if metadata_path.is_file():
+            if json.loads(metadata_path.read_text()) != zm_spec:
+                raise ValueError(f"ZM cache provenance mismatch: {zm_k_path}")
+        elif config.zm_k_path:
+            print(f"WARNING: explicitly pinned ZM cache has no provenance metadata: {zm_k_path}", flush=True)
+        else:
+            raise ValueError(f"Automatic ZM cache has no provenance metadata: {zm_k_path}")
         ZM_k = torch.load(zm_k_path)
     else:
         if config.model_name == "llava":
@@ -319,6 +344,7 @@ def edit_model(config, processor, model, tokenizer, dataset,
                 val_loader, get_qwen_visual(model), features,
                 batch_size=2000, key_method='zca')
         torch.save(ZM_k, zm_k_path)
+        metadata_path.write_text(json.dumps(zm_spec, sort_keys=True, indent=2) + "\n")
 
     context_helpers._clear_specific_hooks(hooks)
 

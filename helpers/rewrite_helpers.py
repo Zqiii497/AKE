@@ -93,7 +93,8 @@ def edit_classifier_weights(args, target_model, key, val, context,
         with torch.no_grad():
             ortho_weight = weight - projected_conv(weight, context)
 
-    optimizer = torch.optim.Adam(params, lr=lr, eps=1e-4)
+    optimizer = torch.optim.Adam(params, lr=lr, eps=1e-4,
+                                 weight_decay=getattr(args, "weight_decay", 0.0))
 
     pbar = tqdm(range(niter))
     for it in pbar:

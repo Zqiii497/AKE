@@ -23,7 +23,11 @@ COMPONENT_PRESETS: dict[str, list[str]] = {
     "without_feature": ["--feature_loss_weight", "0"],
     "without_locality": ["--token_locality_loss_weight", "0"],
     "full": [],
+    "without_projection": ["--no-restrict_rank"],
 }
+
+# Keep the existing loss-only suite as the default. Projection is opt-in.
+DEFAULT_COMPONENTS = ("answer_only", "without_feature", "without_locality", "full")
 
 
 def parse_args() -> argparse.Namespace:
@@ -38,7 +42,7 @@ def parse_args() -> argparse.Namespace:
         "--components",
         nargs="+",
         choices=tuple(COMPONENT_PRESETS),
-        help="Run only the selected component presets (default: all presets).",
+        help="Run selected component presets (default: four loss settings).",
     )
     parser.add_argument(
         "--layers", type=int, nargs="+", default=(3, 8, 13, 18, 23),
@@ -61,7 +65,7 @@ def parse_args() -> argparse.Namespace:
 def build_experiments(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
     experiments: list[tuple[str, list[str]]] = []
     if args.suite in ("components", "all"):
-        selected = set(args.components or COMPONENT_PRESETS)
+        selected = set(args.components or DEFAULT_COMPONENTS)
         experiments.extend(
             (f"components/{name}", flags)
             for name, flags in COMPONENT_PRESETS.items()

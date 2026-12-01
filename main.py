@@ -1,7 +1,8 @@
 import gc
 import json
-import argparse, os, warnings
+import argparse, os, random, warnings
 
+import numpy as np
 import torch
 from tqdm import trange
 from transformers import AutoProcessor, AutoTokenizer
@@ -46,7 +47,9 @@ def parse_args():
     parser.add_argument('--vision_model_path', type=str, default=config.get('vision_model_path'), help='Model name')
 
     # Training related parameters
-    parser.add_argument('--lr', type=float, default=1e-4, help='Learning rate')
+    parser.add_argument('--lr', type=float, default=config.get('lr', 1e-4), help='Learning rate')
+    parser.add_argument('--weight_decay', type=float, default=config.get('weight_decay', 0.0),
+                        help='Adam weight decay (use 0 to reproduce runs that ignored the YAML field)')
     parser.add_argument('--epochs', type=int, default=10, help='Number of training epochs')
     parser.add_argument('--feature_loss_weight', type=float,
                         default=config.get('feature_loss_weight', 1.0),
@@ -69,7 +72,7 @@ def parse_args():
     parser.add_argument('--output_dir', type=str, default=config.get('output_dir'), help='Output directory')
 
     # Other parameters
-    parser.add_argument('--seed', type=int, default=42, help='Random seed')
+    parser.add_argument('--seed', type=int, default=config.get('seed', 42), help='Random seed')
 
     return parser.parse_args()
 
@@ -77,6 +80,10 @@ def parse_args():
 if __name__ == "__main__":
 
     args = parse_args()
+    resolved_args = vars(args).copy()
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
 
     for edit_layers in [args.edit_layers]:
         records_all = {}
@@ -85,6 +92,9 @@ if __name__ == "__main__":
 
         tokenizer, image_processor, processor, \
             model, context_model, trg_model = classifier_helpers.load_classifier(args, layernum=edit_layers)
+
+        if args.model_name == "llava":
+            args.llava_model_config = model.config
 
         AKEVLLMEditData = data_helpers.AKEVLLMEditData(image_processor, args)
         dataset = AKEVLLMEditData.get_dataset(args)
@@ -105,6 +115,9 @@ if __name__ == "__main__":
 
         if not os.path.exists(args.output_dir):
             os.makedirs(args.output_dir)
+
+        with open(os.path.join(args.output_dir, "resolved_args.json"), "w", encoding="utf-8") as f:
+            json.dump({**resolved_args, "resolved_zm_k_path": args.resolved_zm_k_path}, f, indent=2)
 
         records_path = os.path.join(args.output_dir, f"records_{edit_layers}.json")
         with open(records_path, "w", encoding="utf-8") as f:
